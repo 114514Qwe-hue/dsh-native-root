@@ -154,7 +154,7 @@ build_dropbear() {
 EOF
   (
     cd "$bdir"
-    LDFLAGS="-static" ./configure \
+    LDFLAGS="-static -L${DEPS_PREFIX}/lib" ./configure \
       --host="${TC_PREFIX}" \
       --with-zlib="$DEPS_PREFIX" \
       --enable-static \
@@ -166,7 +166,7 @@ EOF
       --disable-loginfunc \
       --disable-pututline \
       --disable-pututxline
-    make PROGRAMS="dropbear dbclient dropbearkey dropbearconvert scp" MULTI=1 STATIC=1 LDFLAGS="-static" -j"$NPROC"
+    make PROGRAMS="dropbear dbclient dropbearkey dropbearconvert scp" MULTI=1 STATIC=1 LDFLAGS="-static -L${DEPS_PREFIX}/lib" -j"$NPROC"
     cp dropbearmulti "$OUT_DIR/dropbearmulti"
     "$STRIP" "$OUT_DIR/dropbearmulti" || true
     chmod 0755 "$OUT_DIR/dropbearmulti"
@@ -190,6 +190,7 @@ build_sftp_server() {
     ./configure \
       --host="${TC_PREFIX}" \
       --with-zlib="$DEPS_PREFIX" \
+      --without-zlib-version-check \
       --without-openssl \
       --without-pam \
       --without-selinux \
