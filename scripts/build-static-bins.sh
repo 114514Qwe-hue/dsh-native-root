@@ -75,9 +75,10 @@ setup_toolchain() {
       cd "$bdir"
       CC=aarch64-linux-gnu-gcc \
       CROSS_COMPILE=aarch64-linux-gnu- \
-      ./configure --prefix="$musl_sysroot" --host=aarch64-linux-gnu --disable-shared
+      ./configure --prefix="$musl_sysroot" --host=aarch64-linux-gnu --disable-shared --enable-wrapper=gcc
       make -j"$(nproc 2>/dev/null || echo 2)"
       make install
+      [ -f "$musl_sysroot/lib/musl-gcc.specs" ] || die "musl-gcc.specs was not generated"
     )
     # Expose Linux UAPI headers from cross sysroot alongside musl libc headers
     for hdr_dir in linux asm asm-generic; do
