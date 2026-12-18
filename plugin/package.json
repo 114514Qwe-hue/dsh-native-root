@@ -1,0 +1,96 @@
+{
+  "name": "dsh-native-root",
+  "version": "1.0.0",
+  "description": "DSH Go companion plugin for dsh-native-root: detects true-root Ubuntu chroot vs PRoot sandbox, provides 3-step setup wizard, and bridges host Android shell via /usr/local/bin/android-sh.",
+  "author": "pxphuzu",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "homepage": "https://github.com/114514Qwe-hue/dsh-native-root",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/114514Qwe-hue/dsh-native-root.git"
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh-plugin",
+    "dsh-bundle",
+    "android",
+    "root",
+    "chroot",
+    "ssh"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0"
+  },
+  "engines": {
+    "node": ">=22.19",
+    "dsh": ">=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0"
+  },
+  "dshGo": {
+    "v": 1,
+    "title": {
+      "zh": "真 Root",
+      "en": "Native Root"
+    },
+    "icon": "terminal",
+    "contributes": {
+      "composer.strip": [
+        {
+          "id": "root-strip",
+          "icon": "terminal",
+          "text": {
+            "zh": "环境自检",
+            "en": "Root status"
+          },
+          "panel": "root-panel"
+        }
+      ],
+      "panels": [
+        {
+          "id": "root-panel",
+          "title": {
+            "zh": "真 Root 环境",
+            "en": "Native Root"
+          },
+          "icon": "terminal",
+          "placement": [
+            "session.tab",
+            "features",
+            "chat.panel"
+          ],
+          "presentation": "sheet"
+        }
+      ],
+      "composer.tools": [
+        {
+          "id": "open-root-guide",
+          "label": {
+            "zh": "真 Root",
+            "en": "Root"
+          },
+          "icon": "terminal",
+          "panel": "root-panel"
+        }
+      ]
+    }
+  }
+}

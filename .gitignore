@@ -1,0 +1,27 @@
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Build outputs & staged binaries
+build/
+dist/
+out/
+*.zip
+SHA256SUMS.txt
+module/bin/
+!module/bin/.gitkeep
+
+# Node & plugin packaging
+node_modules/
+plugin/node_modules/
+plugin/*.tgz
+*.tgz
+npm-debug.log*
+
+# Local reference & scratch files
+_refs/
+*.log
+.env

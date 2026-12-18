@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DSH Native Root 控制台</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #171b22;
+      --border: #262c36;
+      --text: #e8ecf1;
+      --muted: #93a0b4;
+      --accent: #4c8dff;
+      --good: #2ec27e;
+      --warn: #e5a50a;
+      --bad: #e05d5d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    .sub { font-size: 12px; color: var(--muted); margin-bottom: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .row:last-child { border-bottom: none; }
+    .k { color: var(--muted); }
+    .v { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .good { color: var(--good); }
+    .warn { color: var(--warn); }
+    .bad { color: var(--bad); }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    button {
+      border: 1px solid var(--border);
+      background: #202631;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.danger { border-color: rgba(224,93,93,0.45); color: #ff8e8e; }
+    pre {
+      margin: 8px 0 0;
+      background: #0b0d11;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 12px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      color: #c8d2e0;
+    }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      background: #222936;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <h1>DSH Native Root</h1>
+  <div class="sub">本机真 Root Ubuntu + 127.0.0.1 Dropbear SSH 控制台</div>
+
+  <div class="card" id="status-card">
+    <div class="row"><span class="k">容器初始化</span><span class="v" id="st-init">检测中…</span></div>
+    <div class="row"><span class="k">挂载状态</span><span class="v" id="st-mounts">-</span></div>
+    <div class="row"><span class="k">SSH 监听</span><span class="v" id="st-ssh">-</span></div>
+    <div class="row"><span class="k">运行中 DSH 进程</span><span class="v" id="st-dsh">-</span></div>
+    <div class="row"><span class="k">容器内存占用</span><span class="v" id="st-rss">-</span></div>
+    <div class="row"><span class="k">安全挂载模式</span><span class="v" id="st-safe">-</span></div>
+    <div class="row"><span class="k">共享存储明文私钥</span><span class="v" id="st-key">-</span></div>
+  </div>
+
+  <div class="card">
+    <div class="grid">
+      <button class="primary" onclick="runCtl('status')">刷新状态</button>
+      <button onclick="copyParams()">复制连接参数</button>
+      <button onclick="runCtl('stop-dsh')">省电停 DSH</button>
+      <button onclick="runCtl('restart-ssh')">重启 Dropbear</button>
+      <button onclick="runCtl('init')">初始化 / 导出参数</button>
+      <button onclick="toggleSafeMount()">切换安全挂载</button>
+      <button class="danger" onclick="runCtl('clean-key')">清理明文私钥</button>
+      <button onclick="runCtl('update-dsh')">同步 DSH 引擎</button>
+    </div>
+    <pre id="out">等待操作…</pre>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const CTL = '/data/adb/modules/dsh_native_root/ctl.sh';
+    let state = { ssh_addr: '127.0.0.1:2222', safe_mount: '1' };
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 2200);
+    }
+
+    function ksuExec(cmd) {
+      return new Promise((resolve, reject) => {
+        if (typeof ksu === 'undefined' || typeof ksu.exec !== 'function') {
+          reject(new Error('未检测到 KernelSU / APatch WebUI 环境 (ksu.exec)'));
+          return;
+        }
+        const cb = '_cb_' + Date.now() + '_' + Math.random().toString(16).slice(2);
+        window[cb] = (errno, stdout, stderr) => {
+          delete window[cb];
+          resolve({ errno, stdout: stdout || '', stderr: stderr || '' });
+        };
+        ksu.exec(cmd, '{}', cb);
+      });
+    }
+
+    function parseStatus(text) {
+      const map = {};
+      for (const line of text.split(/\r?\n/)) {
+        const idx = line.indexOf('=');
+        if (idx > 0) map[line.slice(0, idx)] = line.slice(idx + 1).trim();
+      }
+      state = { ...state, ...map };
+      const initEl = document.getElementById('st-init');
+      initEl.textContent = map.initialized === 'yes' ? '已初始化' : '未初始化';
+      initEl.className = 'v ' + (map.initialized === 'yes' ? 'good' : 'warn');
+
+      document.getElementById('st-mounts').textContent = map.mounts_ok || '-';
+
+      const sshEl = document.getElementById('st-ssh');
+      sshEl.textContent = map.ssh_listen === 'yes' ? (map.ssh_addr + ' (在线)') : '未监听';
+      sshEl.className = 'v ' + (map.ssh_listen === 'yes' ? 'good' : 'bad');
+
+      document.getElementById('st-dsh').textContent = map.dsh_procs ?? '-';
+      const kb = Number(map.chroot_rss_kb || 0);
+      document.getElementById('st-rss').textContent = kb ? (kb / 1024).toFixed(1) + ' MB' : '0 MB';
+      document.getElementById('st-safe').textContent = map.safe_mount === '1' ? 'SAFE_MOUNT=1 (推荐)' : 'SAFE_MOUNT=0 (扩展)';
+      document.getElementById('st-key').textContent = map.plaintext_key_exported === 'yes' ? '存在（建议导入后清理）' : '已清理';
+    }
+
+    async function runCtl(arg) {
+      const out = document.getElementById('out');
+      out.textContent = '执行中: sh ' + CTL + ' ' + arg + ' ...';
+      try {
+        const res = await ksuExec('sh ' + CTL + ' ' + arg);
+        if (arg === 'status' && res.errno === 0) {
+          parseStatus(res.stdout);
+        } else {
+          const st = await ksuExec('sh ' + CTL + ' status');
+          if (st.errno === 0) parseStatus(st.stdout);
+        }
+        out.textContent = (res.stdout + (res.stderr ? '\n[stderr]\n' + res.stderr : '')).trim() || '(完成)';
+        showToast(res.errno === 0 ? '操作完成' : '执行返回错误码 ' + res.errno);
+      } catch (e) {
+        out.textContent = String(e.message || e);
+      }
+    }
+
+    async function toggleSafeMount() {
+      const next = state.safe_mount === '1' ? '0' : '1';
+      await runCtl('set-safe-mount ' + next);
+    }
+
+    function copyParams() {
+      const [host, port] = (state.ssh_addr || '127.0.0.1:2222').split(':');
+      const text = [
+        '主机: ' + host,
+        '端口: ' + (port || '2222'),
+        '用户名: root',
+        '私钥: /sdcard/Download/DSH-Root/dsh_root_id_ed25519',
+        '启动命令: /usr/local/bin/dsh web'
+      ].join('\n');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('已复制参数'));
+      } else {
+        document.getElementById('out').textContent = text;
+        showToast('已显示参数，请手动复制');
+      }
+    }
+
+    runCtl('status');
+  </script>
+</body>
+</html>

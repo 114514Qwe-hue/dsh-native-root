@@ -1,0 +1,6 @@
+id=dsh_native_root
+name=DSH Native Root
+version=1.0.0
+versionCode=10000
+author=pxphuzu
+description=⏳ 等待开机初始化 · 127.0.0.1 Dropbear SSH + Ubuntu chroot
