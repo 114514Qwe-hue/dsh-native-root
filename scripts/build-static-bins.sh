@@ -14,10 +14,9 @@ CACHE_DIR="${CACHE_DIR:-$WORK_DIR/cache}"
 DEPS_PREFIX="$WORK_DIR/deps-arm64"
 
 ZLIB_VERSION="${ZLIB_VERSION:-1.3.1}"
+MUSL_VERSION="${MUSL_VERSION:-1.2.5}"
 DROPBEAR_VERSION="${DROPBEAR_VERSION:-2024.86}"
 OPENSSH_VERSION="${OPENSSH_VERSION:-9.9p2}"
-BOOTLIN_URL="https://toolchains.bootlin.com/downloads/releases/toolchains/aarch64/tarballs/aarch64--musl--stable-2024.05-1.tar.bz2"
-MUSLCC_URL="https://musl.cc/aarch64-linux-musl-cross.tgz"
 
 log() { printf '[build-static] %s\n' "$*" >&2; }
 die() { printf '[build-static] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -48,6 +47,7 @@ fetch() {
 setup_toolchain() {
   if command -v aarch64-linux-musl-gcc >/dev/null 2>&1; then
     TC_BIN="$(dirname "$(command -v aarch64-linux-musl-gcc)")"
+    TC_PREFIX="aarch64-linux-musl"
     log "Using preinstalled aarch64-linux-musl-gcc at $TC_BIN"
     return 0
   fi
@@ -57,31 +57,47 @@ setup_toolchain() {
     return 0
   fi
 
-  local tc_dir="$WORK_DIR/toolchain"
-  local tc_bin
-  tc_bin="$(find "$tc_dir" -maxdepth 3 -type f -name 'aarch64*-linux-musl*-gcc' 2>/dev/null | head -n 1 || true)"
-  if [ -z "$tc_bin" ]; then
-    rm -rf "$tc_dir"
-    mkdir -p "$tc_dir"
-    local tc_tar="$CACHE_DIR/aarch64-musl-toolchain.tar"
-    if curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 20 -o "$tc_tar.part" "$BOOTLIN_URL"; then
-      mv -f "$tc_tar.part" "$tc_tar"
-      tar -xjf "$tc_tar" -C "$tc_dir"
-    else
-      rm -f "$tc_tar.part"
-      fetch "$CACHE_DIR/aarch64-linux-musl-cross.tgz" "$MUSLCC_URL"
-      tar -xzf "$CACHE_DIR/aarch64-linux-musl-cross.tgz" -C "$tc_dir"
-    fi
-    tc_bin="$(find "$tc_dir" -maxdepth 4 -type f -name 'aarch64*-linux-musl*-gcc' 2>/dev/null | head -n 1 || true)"
+  command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 || \
+    die "Neither aarch64-linux-musl-gcc nor aarch64-linux-gnu-gcc found"
+
+  local musl_sysroot="$WORK_DIR/musl-sysroot"
+  local tc_bin="$WORK_DIR/tc-bin"
+  if [ ! -x "$tc_bin/aarch64-linux-musl-gcc" ] || [ ! -f "$musl_sysroot/lib/musl-gcc.specs" ]; then
+    local src_tar="$CACHE_DIR/musl-${MUSL_VERSION}.tar.gz"
+    fetch "$src_tar" \
+      "https://musl.libc.org/releases/musl-${MUSL_VERSION}.tar.gz" \
+      "https://github.com/bminor/musl/archive/refs/tags/v${MUSL_VERSION}.tar.gz"
+    local bdir="$WORK_DIR/musl-${MUSL_VERSION}"
+    rm -rf "$bdir" "$musl_sysroot" "$tc_bin"
+    mkdir -p "$bdir" "$musl_sysroot" "$tc_bin"
+    tar -xzf "$src_tar" --strip-components=1 -C "$bdir"
+    (
+      cd "$bdir"
+      CC=aarch64-linux-gnu-gcc \
+      CROSS_COMPILE=aarch64-linux-gnu- \
+      ./configure --prefix="$musl_sysroot" --host=aarch64-linux-gnu --disable-shared
+      make -j"$(nproc 2>/dev/null || echo 2)"
+      make install
+    )
+    # Expose Linux UAPI headers from cross sysroot alongside musl libc headers
+    for hdr_dir in linux asm asm-generic; do
+      if [ -d "/usr/aarch64-linux-gnu/include/$hdr_dir" ]; then
+        ln -sfn "/usr/aarch64-linux-gnu/include/$hdr_dir" "$musl_sysroot/include/$hdr_dir"
+      fi
+    done
+    cat > "$tc_bin/aarch64-linux-musl-gcc" <<EOF
+#!/usr/bin/env sh
+exec aarch64-linux-gnu-gcc -specs "${musl_sysroot}/lib/musl-gcc.specs" "\$@"
+EOF
+    chmod 0755 "$tc_bin/aarch64-linux-musl-gcc"
+    for tool in ar ranlib strip ld nm objcopy; do
+      ln -sfn "$(command -v "aarch64-linux-gnu-${tool}")" "$tc_bin/aarch64-linux-musl-${tool}"
+    done
   fi
-  [ -n "$tc_bin" ] || die "aarch64 musl gcc not found after toolchain setup"
-  TC_BIN="$(dirname "$tc_bin")"
+  TC_BIN="$tc_bin"
+  TC_PREFIX="aarch64-linux-musl"
   export PATH="$TC_BIN:$PATH"
-  # Bootlin names tools aarch64-buildroot-linux-musl-* ; create aliases if needed
-  local gcc_base
-  gcc_base="$(basename "$tc_bin")"
-  TC_PREFIX="${gcc_base%-gcc}"
-  log "Toolchain ready: prefix=$TC_PREFIX dir=$TC_BIN"
+  log "Toolchain ready via musl-${MUSL_VERSION} + gcc-aarch64-linux-gnu: dir=$TC_BIN"
 }
 
 setup_toolchain

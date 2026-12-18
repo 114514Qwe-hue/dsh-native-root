@@ -22,7 +22,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential bzip2 curl file gzip make perl python3 tar xz-utils zip
+            build-essential bzip2 curl file gcc-aarch64-linux-gnu gzip linux-libc-dev-arm64-cross make perl python3 tar xz-utils zip
           sudo apt-get install -y --no-install-recommends qemu-user-static || \
             sudo apt-get install -y --no-install-recommends qemu-user qemu-user-binfmt
 
