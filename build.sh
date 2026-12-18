@@ -35,6 +35,7 @@ VERSION="$(sed -n 's/^version=//p' "$MOD_DIR/module.prop" | head -n 1 | tr -d '\
 [ -n "$VERSION" ] || die "Cannot read version= from module.prop"
 
 mkdir -p "$OUT_DIR"
+OUT_DIR="$(CDPATH= cd -- "$OUT_DIR" && pwd)"
 ZIP_FIXED="$OUT_DIR/dsh-native-root-arm64.zip"
 ZIP_VERSIONED="$OUT_DIR/dsh-native-root-${VERSION}-arm64.zip"
 rm -f "$ZIP_FIXED" "$ZIP_VERSIONED" "$OUT_DIR/SHA256SUMS.txt"
