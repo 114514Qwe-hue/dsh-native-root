@@ -67,6 +67,7 @@ devtmpfs $FAKE_CHROOT/dev devtmpfs rw 0 0
 devpts $FAKE_CHROOT/dev/pts devpts rw 0 0
 EOF
 
+: > "$UMOUNT_LOG"
 set +e
 PATH="$FAKE_BIN:$PATH" \
   MODDIR="$ROOT_DIR/module" \
@@ -74,6 +75,7 @@ PATH="$FAKE_BIN:$PATH" \
   PERSIST_DIR="$FAKE_PERSIST" \
   MOUNTS_FILE="$FAKE_MOUNTS" \
   SDCARD_ROOT="$FAKE_SDCARD" \
+  DSH_NO_BUSYBOX=1 \
   DSH_TEST_NO_PROC_KILL=1 \
   sh "$ROOT_DIR/module/uninstall.sh" 2>/dev/null
 RC=$?
@@ -123,6 +125,7 @@ PATH="$FAKE_BIN:$PATH" \
   PERSIST_DIR="$FAKE_PERSIST" \
   MOUNTS_FILE="$FAKE_MOUNTS" \
   SDCARD_ROOT="$FAKE_SDCARD" \
+  DSH_NO_BUSYBOX=1 \
   DSH_TEST_NO_PROC_KILL=1 \
   sh "$ROOT_DIR/module/uninstall.sh"
 

@@ -13,6 +13,10 @@ MIN_DATA_FREE_KB=2097152
 BB=""
 
 find_busybox() {
+  if [ -n "${DSH_NO_BUSYBOX:-}" ]; then
+    BB=""
+    return 1
+  fi
   if [ -n "${BB:-}" ] && [ -x "$BB" ]; then
     return 0
   fi
