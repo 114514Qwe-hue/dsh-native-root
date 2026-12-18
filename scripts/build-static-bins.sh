@@ -22,6 +22,7 @@ log() { printf '[build-static] %s\n' "$*" >&2; }
 die() { printf '[build-static] ERROR: %s\n' "$*" >&2; exit 1; }
 
 mkdir -p "$OUT_DIR" "$WORK_DIR" "$CACHE_DIR" "$DEPS_PREFIX"
+OUT_DIR="$(CDPATH= cd -- "$OUT_DIR" && pwd)"
 
 fetch() {
   local dest="$1"
