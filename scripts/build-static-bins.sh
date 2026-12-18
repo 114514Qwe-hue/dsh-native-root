@@ -34,7 +34,7 @@ fetch() {
   for url in "$@"; do
     [ -n "$url" ] || continue
     log "Downloading $url"
-    if curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 20 -o "$dest.part" "$url"; then
+    if curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 10 --max-time 90 -o "$dest.part" "$url"; then
       mv -f "$dest.part" "$dest"
       sha256sum "$dest" >&2 || true
       return 0
@@ -65,8 +65,9 @@ setup_toolchain() {
   if [ ! -x "$tc_bin/aarch64-linux-musl-gcc" ] || [ ! -f "$musl_sysroot/lib/musl-gcc.specs" ]; then
     local src_tar="$CACHE_DIR/musl-${MUSL_VERSION}.tar.gz"
     fetch "$src_tar" \
+      "https://deb.debian.org/debian/pool/main/m/musl/musl_${MUSL_VERSION}.orig.tar.gz" \
       "https://musl.libc.org/releases/musl-${MUSL_VERSION}.tar.gz" \
-      "https://github.com/bminor/musl/archive/refs/tags/v${MUSL_VERSION}.tar.gz"
+      "http://archive.ubuntu.com/ubuntu/pool/universe/m/musl/musl_${MUSL_VERSION}.orig.tar.gz"
     local bdir="$WORK_DIR/musl-${MUSL_VERSION}"
     rm -rf "$bdir" "$musl_sysroot" "$tc_bin"
     mkdir -p "$bdir" "$musl_sysroot" "$tc_bin"
@@ -153,7 +154,7 @@ build_dropbear() {
 EOF
   (
     cd "$bdir"
-    ./configure \
+    LDFLAGS="-static" ./configure \
       --host="${TC_PREFIX}" \
       --with-zlib="$DEPS_PREFIX" \
       --enable-static \
@@ -165,7 +166,7 @@ EOF
       --disable-loginfunc \
       --disable-pututline \
       --disable-pututxline
-    make PROGRAMS="dropbear dbclient dropbearkey dropbearconvert scp" MULTI=1 STATIC=1 -j"$NPROC"
+    make PROGRAMS="dropbear dbclient dropbearkey dropbearconvert scp" MULTI=1 STATIC=1 LDFLAGS="-static" -j"$NPROC"
     cp dropbearmulti "$OUT_DIR/dropbearmulti"
     "$STRIP" "$OUT_DIR/dropbearmulti" || true
     chmod 0755 "$OUT_DIR/dropbearmulti"
