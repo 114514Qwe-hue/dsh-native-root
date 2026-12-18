@@ -22,8 +22,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential bzip2 curl file gzip make perl python3 \
-            qemu-user-static tar xz-utils zip
+            build-essential bzip2 curl file gzip make perl python3 tar xz-utils zip
+          sudo apt-get install -y --no-install-recommends qemu-user-static || \
+            sudo apt-get install -y --no-install-recommends qemu-user qemu-user-binfmt
 
       - name: Enforce LF line endings and POSIX shell syntax
         run: |
@@ -58,6 +59,8 @@ jobs:
       - name: Run QEMU runtime smoke tests on arm64 binaries
         run: |
           set -euo pipefail
+          QEMU_BIN="$(command -v qemu-aarch64-static || command -v qemu-aarch64)"
+          echo "Using QEMU: $QEMU_BIN"
           TMP_QEMU="$(mktemp -d)"
           trap 'rm -rf "$TMP_QEMU"' EXIT
 
@@ -67,24 +70,30 @@ jobs:
           ln -s dropbearmulti "$TMP_QEMU/dropbearconvert"
 
           echo "--- QEMU: dropbear -V & local TCP forwarding option ---"
-          qemu-aarch64-static "$TMP_QEMU/dropbear" -V 2>&1 | grep -qi "Dropbear"
-          qemu-aarch64-static "$TMP_QEMU/dropbear" -h 2>&1 | grep -q -- "-j"
+          "$QEMU_BIN" "$TMP_QEMU/dropbear" -V 2>&1 | grep -qi "Dropbear"
+          "$QEMU_BIN" "$TMP_QEMU/dropbear" -h 2>&1 | grep -q -- "-j"
 
           echo "--- QEMU: dropbearkey + dropbearconvert (OpenSSH Ed25519 key) ---"
-          qemu-aarch64-static "$TMP_QEMU/dropbearkey" -t ed25519 -f "$TMP_QEMU/id_db"
-          qemu-aarch64-static "$TMP_QEMU/dropbearconvert" dropbear openssh "$TMP_QEMU/id_db" "$TMP_QEMU/id_openssh"
+          "$QEMU_BIN" "$TMP_QEMU/dropbearkey" -t ed25519 -f "$TMP_QEMU/id_db"
+          "$QEMU_BIN" "$TMP_QEMU/dropbearconvert" dropbear openssh "$TMP_QEMU/id_db" "$TMP_QEMU/id_openssh"
           head -n 1 "$TMP_QEMU/id_openssh" | grep -qx -- "-----BEGIN OPENSSH PRIVATE KEY-----"
-          qemu-aarch64-static "$TMP_QEMU/dropbearkey" -y -f "$TMP_QEMU/id_db" | grep -q "^ssh-ed25519 "
+          "$QEMU_BIN" "$TMP_QEMU/dropbearkey" -y -f "$TMP_QEMU/id_db" | grep -q "^ssh-ed25519 "
 
           echo "--- QEMU: sftp-server startup check ---"
           # sftp-server reads EOF on stdin immediately and exits cleanly without missing shared libs
           set +e
-          OUT="$(qemu-aarch64-static module/bin/sftp-server -e < /dev/null 2>&1)"
+          OUT="$("$QEMU_BIN" module/bin/sftp-server -e < /dev/null 2>&1)"
           RC=$?
           set -e
           echo "sftp-server rc=$RC out=$OUT"
           [ "$RC" -eq 0 ] || [ "$RC" -eq 255 ]
           ! echo "$OUT" | grep -qiE "error while loading shared libraries|cannot open shared object|not found"
+
+      - name: Run companion plugin tests & npm pack dry-run
+        run: |
+          cd plugin
+          npm test
+          npm pack --dry-run
 
       - name: Package module archive & verify zip root layout
         run: |
